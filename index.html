@@ -33,11 +33,13 @@ h1{margin:0;font-size:clamp(38px,9vw,76px);line-height:1;font-weight:400;color:#
 #best,#prize{-webkit-text-stroke:8px var(--ink);paint-order:stroke fill}
 #best{font-size:clamp(26px,5vh,36px);color:var(--gold);animation:pop .5s}
 #prize{display:flex;flex-direction:column;align-items:center;font-size:clamp(44px,13vh,96px);animation:pop .7s}
+#gear{font-size:.36em;color:var(--gold)}
+#boss{position:absolute;left:0;right:0;top:24vh;text-align:center;font-size:clamp(34px,8vw,72px);color:#ff7a4a;-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;pointer-events:none;animation:pop .6s}
 #prize svg{width:clamp(90px,30vh,220px);height:clamp(90px,30vh,220px);margin-bottom:-.25em;animation:wiggle 1s infinite alternate ease-in-out}
 @keyframes pop{0%{transform:scale(0)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
 @keyframes wiggle{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
-@media(orientation:portrait){#end{top:160px}#meter{width:min(300px,100vw - 90px)}#prize{font-size:7vh}#prize svg{width:15vh;height:15vh}}
-@media(prefers-reduced-motion:reduce){#best,#prize,#prize svg{animation:none}}
+@media(orientation:portrait){#end{top:160px}#meter{width:min(300px,100vw - 90px)}#boss{top:32vh}#prize{font-size:7vh}#prize svg{width:13vh;height:13vh}}
+@media(prefers-reduced-motion:reduce){#best,#prize,#prize svg,#boss{animation:none}}
 [hidden]{display:none!important}
 </style></head><body>
 <canvas id="c" aria-label="Knight game. Tap or press space to jump."></canvas>
@@ -55,8 +57,9 @@ h1{margin:0;font-size:clamp(38px,9vw,76px);line-height:1;font-weight:400;color:#
 <div id="end" hidden>
 <div id="meter"><div id="track"><div id="fill"></div></div><div id="count"></div><svg><use href="#star"/></svg></div>
 <div id="best" hidden>New high score!</div>
-<div id="prize" role="status" hidden><svg><use href="#star"/></svg><span id="prizeNum"></span></div>
+<div id="prize" role="status" hidden><svg><use href="#star"/></svg><span id="prizeNum"></span><span id="gear"></span></div>
 </div>
+<div id="boss" role="status" hidden>Boss level!</div>
 <div id="bar">
 <button id="speed" aria-label="Speed: slow"><svg viewBox="0 0 16 16"><g id="speedIcon"></g></svg></button>
 <button id="sound" aria-label="Sound on"><svg viewBox="0 0 16 16" fill="#2a1238"><path d="M1 5h3l4-4v14l-4-4H1z"/><path id="waves" d="M10 5h2v6h-2zM13 3h2v10h-2z"/></svg></button>
@@ -72,8 +75,12 @@ const TUNE = {
   jumps: 2,                  // 2 = double jump
   gemReach: 1.05,            // how close counts as "got it"
   prize: 500,                // a big star every time the total passes this many
+  bossEvery: 3,              // every 3rd level has a boss
+  bossTop: 2.2,              // feet must be higher than this to beat him (one jump reaches 2.1)
+  bossPoints: 20,            // bonus for beating him
 };
-const HERO = { tunic:'#2f6fe0', steel:'#c9d3e2', plume:'#f0433a', shield:'#ffc93c' };
+const HERO = { tunic:'#2f6fe0', steel:'#c9d3e2', plume:'#f0433a', shield:'#8fa3c4', gold:'#ffc93c' };
+const GEAR=['Gold helmet!','Gold armor!','Gold arms!','Gold legs!','Gold sword and shield!']; // one per star, in this order
 const CASTLE = [             // the castle he builds. Change it!
   '.R...R...R.',
   'RRR.RRR.RRR',
@@ -125,6 +132,8 @@ const sfx={
   brick:i=>tone(220*Math.pow(2,(i%15)/12),.07,'square',.09),
   magic:()=>[0,1,2,3,4,5,6,7].forEach(i=>tone(SCALE[i],.25,'triangle',.16,SCALE[i],i*.06)),
   win:()=>[0,2,3,5,3,5,7].forEach((n,i)=>tone(SCALE[n],.3,'square',.1,SCALE[n],i*.13)),
+  roar:()=>{tone(150,.6,'sawtooth',.14,55);tone(95,.7,'square',.1,45,.05)},
+  beat:()=>{tone(500,.5,'sawtooth',.12,60);[0,2,4,7].forEach((n,i)=>tone(SCALE[n],.3,'square',.1,SCALE[n],.25+i*.1))},
   prize:()=>[0,2,4,7,4,7,7].forEach((n,i)=>{tone(SCALE[n],.35,'square',.1,SCALE[n],i*.12);tone(SCALE[n]/2,.35,'triangle',.2,SCALE[n]/2,i*.12)}),
 };
 const BASS=[131,131,196,131,175,175,220,175,147,147,220,147,196,196,247,196], TUNE2=[0,3,0,5,0,4,2,0,0,2,0,4,0,3,5,0];
@@ -135,32 +144,35 @@ function music(){
     const at=Math.max(0,nextNote-ac.currentTime),i=step++%16;
     tone(BASS[i],.2,'triangle',.13,BASS[i],at);
     if(TUNE2[i])tone(SCALE[TUNE2[i]]/2,.16,'triangle',.06,SCALE[TUNE2[i]]/2,at);
-    nextNote+=S.mode==='ride'?.17:.21;
+    nextNote+=S.mode==='ride'||(S.boss?.near&&!S.boss.dead)?.17:.21;
   }
 }
 
 // ---------- level ----------
 const L=TUNE.length, WIZ=Math.round(L*.42), OFF=Math.round(L*.66);
 let fast=load('kr-fast','0')==='1', S;
-const ALL={best:0,total:0,runs:0}; // this session only: a refresh starts over
+const ALL={best:0,total:0,runs:0,gold:0}; // this session only: a refresh starts over
 function reset(mode){
+  const n=mode==='run'?++ALL.runs:0, E=TUNE.bossEvery, isBoss=n>0&&n%E===0;
+  const theme=isBoss?BOSSES[(n/E-1)%BOSSES.length]:THEMES[n?(n-1-Math.floor(n/E))%THEMES.length:0];
   S={mode,x:0,y:0,vy:0,left:TUNE.jumps,t:0,gems:0,combo:0,inv:0,tumble:0,cam:-3,foes:[],items:[],plats:[],bits:[],
      taught:false,wait:false,zap:0,dragon:null,built:[],order:[],bt:0,done:0,ground:true,
-     theme:THEMES[mode==='run'?ALL.runs++%THEMES.length:0],score:0,from:0,shown:0,won:0};
-  $('end').hidden=$('best').hidden=$('prize').hidden=true;
+     theme,boss:isBoss?{k:theme.boss,x:L-9,dead:0}:null,tries:0,back:0,help:false,queue:false,plus:null,score:0,from:0,shown:0,won:0};
+  $('end').hidden=$('best').hidden=$('prize').hidden=true;$('boss').hidden=!isBoss;
   const gem=(x,y)=>S.items.push({x,y});
-  let x=13,n=0;
-  while(x<L-9){
+  let x=13,i=0;
+  while(x<L-(isBoss?26:9)){ // leave the boss a clear run-up
     if(x>WIZ-7&&x<OFF+8){x=OFF+8;continue}
     const night=x>OFF, kinds=night?['skeleton','fire','zombie','fire','jelly']:['skeleton','jelly','zombie'];
-    const k=n<3?kinds[n]:kinds[Math.floor(R()*kinds.length)];
+    const k=i<3?kinds[i]:kinds[Math.floor(R()*kinds.length)];
     S.foes.push({k,x,y:0,s:R()*9});
     if(k!=='fire')for(const d of[-1,0,1])gem(x+d,2.5-Math.abs(d)*.35);
     const gap=8+R()*2.5;
-    if(n>1&&R()<.45){S.plats.push({x:x+3.2,w:3,y:1.7});for(let i=0;i<3;i++)gem(x+3.7+i,2.4)}
+    if(i>1&&R()<.45){S.plats.push({x:x+3.2,w:3,y:1.7});for(let i=0;i<3;i++)gem(x+3.7+i,2.4)}
     else for(let i=0;i<3;i++)gem(x+gap/2-1+i,.6);
-    x+=gap;n++;
+    x+=gap;i++;
   }
+  if(isBoss)for(const d of[-2,-1,0,1,2])gem(L-9+d,4.4-d*d*.16);
   for(let x=WIZ+4;x<OFF-2;x+=1.15)gem(x,3.4+1.9*sin(x*.33));
   CASTLE.forEach((r,j)=>[...r].forEach((c,i)=>c!=='.'&&S.order.push({i,j:CASTLE.length-1-j,c})));
   S.order.sort((a,b)=>a.j-b.j||a.i-b.i);
@@ -188,8 +200,9 @@ function countUp(){
   meter();if(Math.floor(was/10)!==Math.floor(S.shown/10))tone(500+(S.shown-S.from)*3,.06,'triangle',.12);
   const star=Math.floor(S.shown/TUNE.prize);
   if(star>Math.floor(was/TUNE.prize)){
-    $('prizeNum').textContent=star*TUNE.prize+'!';$('prize').hidden=false;sfx.prize();
+    ALL.gold=star;$('prizeNum').textContent=star*TUNE.prize+'!';$('gear').textContent=GEAR[star-1]||'';$('prize').hidden=false;sfx.prize();
     for(let i=0;i<7;i++)burst(S.cam+vw*(i+.5)/7,4+R()*3,['#ffc93c','#ffffff','#ff7ac0','#5ff0e0'],26,9);
+    burst(S.x,S.y+1,['#ffc93c','#fff3b0'],24,6);
   }
 }
 const canReplay=()=>S.done>(S.won?5:2.2); // a star gets time to shine
@@ -200,26 +213,47 @@ function press(){
   if(S.mode==='title'){reset('run');$('title').hidden=true;hud();sfx.magic();return}
   if(S.mode==='end'){if(canReplay()){reset('run');hud();sfx.magic()}return}
   if(S.mode==='ride'){S.vy=5.2;sfx.flap();return}
+  if(S.boss&&!S.boss.dead&&S.tries>1&&!S.wait&&S.boss.x-S.x<9){S.queue=S.help;return} // helping: hold taps for the right moment
   if(S.wait){S.wait=false;S.taught=true}
   if(S.left>0){S.vy=TUNE.jump*(S.ground?1:.85);S.left--;S.ground=false;S.combo=0;sfx.jump();burst(S.x,S.y,['#ffffff','#e8d9c0'],5,2)}
 }
 
+// After two misses the game pauses at the right spots, so any two taps make a perfect double jump.
+function helpJump(speed){
+  const b=S.boss;if(!b||b.dead||S.tries<2||S.back>0)return;
+  if(S.ground&&b.x-S.x<speed*.95)S.wait=S.help=true;
+  else if(S.help&&!S.ground&&S.left===1&&S.vy<=0){S.wait=true;if(S.queue){S.queue=false;press()}}
+}
+function fightBoss(dt){
+  const b=S.boss,d=S.x-b.x;
+  if(b.dead){b.dead+=dt;return}
+  if(!b.near&&d>-9){b.near=true;sfx.roar()}
+  if(S.back>0||d<-1.1)return;
+  if(d>1.1||(S.y>TUNE.bossTop&&S.vy<0&&S.y<2.9)){
+    b.dead=.001;S.help=S.queue=false;S.vy=8.5;S.left=1;S.gems+=TUNE.bossPoints;S.plus={x:b.x,y:3.4,t:0};
+    for(const y of[.6,1.6,2.6])burst(b.x,y,S.theme.bits,26,8);sfx.beat();hud();
+  }else if(S.y<=TUNE.bossTop){S.tries++;S.back=.8;S.inv=1.3;S.tumble=.7;S.vy=6;S.left=0;S.help=S.queue=false;burst(S.x,S.y+.7,['#ffffff','#ffd75e'],14);sfx.bump()}
+}
 function tick(dt){
   S.t+=dt;
   for(const b of S.bits){b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy-=14*dt;b.l-=dt;if(b.y<.05&&b.vy<0){b.y=.05;b.vy*=-.4;b.vx*=.7}}
   S.bits=S.bits.filter(b=>b.l>0);
   if(S.mode==='title')return;
   const speed=fast?TUNE.fast:TUNE.slow, want=S.x-Math.min(vw*.27,4.5);
-  S.inv-=dt;S.tumble-=dt;S.zap-=dt;
+  S.inv-=dt;S.tumble-=dt;S.zap-=dt;S.back-=dt;
+  if(S.t>2.4)$('boss').hidden=true;
+  if(S.plus&&(S.plus.t+=dt)>1.4)S.plus=null;
 
   if(S.mode==='run'){
     const next=S.foes.find(f=>!f.dead&&f.x>S.x);
     if(!S.taught&&next&&next.x-S.x<2.2&&S.ground)S.wait=true;
+    helpJump(speed);
     if(S.wait)return;
-    S.x+=speed*(S.tumble>0?.45:1)*dt;
+    S.x+=S.back>0?-8.75*dt:speed*(S.tumble>0?.45:1)*dt;
     const was=S.y; S.vy-=TUNE.gravity*dt; S.y+=S.vy*dt; S.ground=false;
     let floor=0; for(const p of S.plats)if(S.x>p.x-.4&&S.x<p.x+p.w+.4&&was>=p.y-.05)floor=p.y;
-    if(S.y<=floor&&S.vy<=0){S.y=floor;S.vy=0;S.ground=true;S.left=TUNE.jumps}
+    if(S.y<=floor&&S.vy<=0){S.y=floor;S.vy=0;S.ground=true;S.left=TUNE.jumps;S.help=S.queue=false}
+    if(S.boss)fightBoss(dt);
     for(const f of S.foes){
       if(f.dead||f.x-S.x>9)continue;
       if(f.k==='zombie')f.x-=.35*dt; if(f.k==='fire')f.x-=1.6*dt;
@@ -268,13 +302,22 @@ function shadow(x,y=0,a=1){g.fillStyle='rgba(42,18,56,.25)';g.fillRect(X(x-a*.5)
 
 function knight(run,ride){
   const s=run?sin(S.t*15)*3.2:0,b=run?Math.abs(sin(S.t*15)):0;
-  if(ride)B(-2,0,8,4,'#4a5678');else{B(-5+s*.8,0+Math.max(0,s*.5),4,6,'#4a5678');B(1-s*.8,0+Math.max(0,-s*.5),4,6,'#5d6b90')}
+  const G=ALL.gold,part=(n,c)=>G>n?HERO.gold:c,head=part(0,HERO.steel),body=part(1,HERO.tunic),arm=part(2,HERO.steel),leg=part(3,'#4a5678'),leg2=part(3,'#5d6b90'),shield=part(4,HERO.shield);
+  if(G){ // a soft pulsing glow behind each golden piece
+    g.globalAlpha=calm?.3:.28+.14*sin(S.t*4);
+    for(const[x,y,a,c]of[[-6,14,12,11],[-5,5,10,9],[3,8,5,6],ride?[-2,0,8,4]:[-5,0,10,6],[-8,5,7,8]].slice(0,G))for(const o of[1.5,3])F(x-o,y-o+b,a+o*2,c+o*2,'#ffe27a');
+    if(G>4)F(6,14,6,14,'#ffe27a');
+    g.globalAlpha=1}
+  if(ride)B(-2,0,8,4,leg);else{B(-5+s*.8,0+Math.max(0,s*.5),4,6,leg);B(1-s*.8,0+Math.max(0,-s*.5),4,6,leg2)}
   g.save();g.translate(0,-b*u/16);
-  B(5,8,3,3,HERO.steel);F(8,8,2,8,'#8a4b2c');F(8,16,2,10,'#eef4ff');F(10,16,1,10,'#9fb0cc');F(6,15,6,2,'#ffc93c');
-  B(-5,5,10,9,HERO.tunic);F(-5,7,10,2,'#8a4b2c');F(-1,7,2,2,'#ffc93c');
-  B(-6,14,12,11,HERO.steel);F(-1,17,7,5,'#2a1238');F(1,18.4,2,2.6,'#fff');F(4,18.4,1.6,2.6,'#fff');F(-1,15.4,7,.8,dim(HERO.steel));
+  F(8,8,2,8,'#8a4b2c');F(8,16,2,10,part(4,'#eef4ff'));F(10,16,1,10,G>4?'#fff3b0':'#9fb0cc');F(6,15,6,2,part(4,'#e08a1e'));
+  B(-5,5,10,9,body);F(-5,7,10,2,'#8a4b2c');F(-1,7,2,2,'#ffc93c');
+  B(3,9,4,5,arm);B(5,7.5,4,3.5,arm);
+  B(-6,14,12,11,head);F(-1,17,7,5,'#2a1238');F(1,18.4,2,2.6,'#fff');F(4,18.4,1.6,2.6,'#fff');F(-1,15.4,7,.8,dim(head));
   B(-4,25,6,3,HERO.plume);B(-8,23,5,4,HERO.plume);B(-10,19+sin(S.t*9),3,5,HERO.plume);
-  B(-8,5,7,8,HERO.shield);F(-5.5,7,2,4,HERO.plume);F(-6.5,8,4,2,HERO.plume);
+  B(-8.5,11,4.5,4,arm);
+  B(-8,4,7,8,shield);F(-5.5,6,2,4,HERO.plume);F(-6.5,7,4,2,HERO.plume);
+  if(G&&!calm){const n=Math.min(G,5),[x,y]=[[-4,22],[0,11],[6,12],[2,3],[9.5,23]][Math.floor(S.t*1.6)%n],z=sin(S.t*1.6%1*Math.PI)*2.6;F(x-z,y-.5,z*2,1,'#ffffff');F(x-.5,y-z,1,z*2,'#ffffff')}
   g.restore();
 }
 function skeleton(t){const a=sin(t*6)*2,c='#fff6df';
@@ -291,6 +334,40 @@ function zombie(t){const s=sin(t*4)*1.6,c='#8fa0e8';
 function jelly(t){const q=sin(t*8)*.8;B(-7-q*.5,0,14+q,12-q,'#ff7ac0');F(-5,8-q,3,2,'#ffd3ea');F(-4,4,2.4,3.4,'#2a1238');F(1.6,4,2.4,3.4,'#2a1238');F(-3.6,6,1,1,'#fff');F(2,6,1,1,'#fff');F(-1.4,2.4,3,1.2,'#2a1238')}
 function fire(t){const f=Math.floor(t*12)%2;B(-6,1,12,11,'#f0433a');B(-4,2,8,8,'#ff7a1a');F(-2.5,3,5,5,'#ffd75e');
   B(5,8+f*2,4,3,'#ff7a1a');B(8,5-f*2,3,3,'#f0433a');B(9+f*2,10,3,2,'#ffd75e');B(-2+f*2,12,4,3,'#ff7a1a');F(-4.4,6,1.8,2.4,'#2a1238');F(-1,6,1.8,2.4,'#2a1238')}
+// ---- bosses: about 52 tall, twice the size of the others
+const EYE=(x,y,z,c='#2a1238')=>{F(x,y,z,z,'#fff');F(x,y,z*.55,z*.6,c)};
+const BOSS={
+ lava(t){const f=Math.floor(t*10)%2*2,s=sin(t*3)*1.5,c='#6a3040',hot='#ff7a1a',y='#ffd75e';
+  B(-14,0,11,12,c);B(3,0,11,12,c);F(-11,2,3,7,hot);F(8,3,3,6,hot);
+  B(15,14+s,9,19,c);F(18,17+s,3,10,hot);B(-25,16-s,10,18,c);F(-22,19-s,3,9,hot);B(-27,10-s,12,9,hot);F(-24,12-s,6,5,y);
+  B(-17,11,34,23,c);F(-12,14,3,14,hot);F(-9,20,9,3,hot);F(0,14,3,9,y);F(3,24,10,3,hot);F(10,15,3,9,hot);
+  B(-13,42,6,7+f,'#f0433a');B(-7,42,7,11-f,hot);B(0,42,7,8+f,'#f0433a');B(7,42,6,10-f,hot);F(-5,43,3,6-f,y);F(2,43,3,5+f,y);
+  B(-14,31,28,14,c);F(-11,38,7,5,y);F(1,38,7,5,y);F(-11,38,3,4,'#2a1238');F(1,38,3,4,'#2a1238');F(-10,32.5,18,3.5,hot);F(-7,34,3,2,y);F(1,34,3,2,y)},
+ ogre(t){const s=sin(t*2.4)*1.5,c='#8fbf4a',wood='#9a5a34';
+  B(-13,0,10,12,'#7aa83e');B(3,0,10,12,'#7aa83e');F(-13,0,3,2,'#fff6df');F(3,0,3,2,'#fff6df');
+  B(-31,29+s,11,21,wood);F(-33,34+s,2,3,'#fff6df');F(-33,43+s,2,3,'#fff6df');F(-27,20+s,4,9,wood);
+  B(15,13-s,8,20,c);B(-17,16,34,18,c);F(-11,18,20,12,lit(c));B(-16,10,32,8,'#7a4636');F(-16,12,32,2,'#ffc93c');B(-26,20+s,11,8,c);
+  B(-17,39,5,7,c);B(12,39,5,7,c);B(-12,32,24,18,c);B(-5,50,9,3,'#5a3a2a');
+  EYE(-9,41,6);EYE(1,41,6);F(-10,47,8,2,'#4f6b26');F(0,47,8,2,'#4f6b26');B(-5,38,5,4,'#7aa83e');F(-9,33.5,16,3.5,'#2a1238');F(-8,35,2.5,4,'#fff6df');F(3,35,2.5,4,'#fff6df')},
+ pig(t){const s=sin(t*3)*1.2,c='#ff9fb4',k='#e0708c',hair='#7a4636';
+  B(19,24+s,5,3,k);B(23,26+s,3,6,k);
+  B(-10,0,8,13,k);B(12,0,8,13,k);B(-14,0,8,12,c);B(7,0,8,12,c);for(const x of[-14,7])F(x,0,8,3,'#5a3040');
+  B(-13,10,34,28,c);F(-3,16,8,6,lit(c));for(let i=0;i<4;i++)B(-3+i*6,37,6,5-i*.7,hair);
+  g.save();g.translate(0,s*u/16);B(-22,16,24,26,c);B(-20,41,7,9,k);B(-6,41,7,9,k);B(-13,41,7,11,hair);
+  EYE(-18,32,5.5);EYE(-8,32,5.5);F(-20,38,8,2,hair);F(-8,38,8,2,hair);
+  B(-25,21,16,9,k);F(-22,24,3,4,'#8a3a55');F(-16,24,3,4,'#8a3a55');F(-20,17.5,15,2.5,'#2a1238');B(-22,17,3,7,'#fff6df');B(-7,17,3,7,'#fff6df');g.restore()},
+ yeti(t){const s=sin(t*3)*2,c='#f0f7ff',b='#8fc7ee';
+  B(-14,0,12,12,c);B(2,0,12,12,c);F(-14,0,12,3,b);F(2,0,12,3,b);
+  B(-25,24+s,9,20,c);B(-26,43+s,10,7,b);B(16,24-s,9,20,c);B(16,43-s,10,7,b);
+  B(-18,10,36,25,c);for(let i=0;i<6;i++)F(-18+i*6,8+i%2*2,4,5,i%2?'#d3e4f7':c);F(-10,14,20,13,'#d3e4f7');
+  B(-14,31,28,20,c);F(-14,49,5,4,c);F(-4,50,6,3,c);F(8,49,6,4,c);B(-11,33,20,14,b);
+  EYE(-9,40,6);EYE(1,40,6);F(-10,46,8,2,'#ffffff');F(0,46,8,2,'#ffffff');F(-8,34,14,4.5,'#2a1238');F(-7,36,2.4,2.5,'#fff');F(-2,36,2.4,2.5,'#fff');F(3,36,2.4,2.5,'#fff')}
+};
+function drawBoss(){
+  const b=S.boss;if(!b||b.dead>.5||X(b.x)>w+3*u||X(b.x)<-3*u)return;
+  shadow(b.x,0,2.4);at(b.x,0,()=>{if(b.dead)g.scale(1+b.dead,1-b.dead*1.9);BOSS[b.k](S.t)}); // squashed flat when beaten
+  if(!b.dead)at(b.x,5.1+(calm?0:Math.abs(sin(S.t*5))*.25),()=>{for(const o of[0,12])for(const[c,e]of[['#2a1238',1],['#ffc93c',0]])for(const[x,y]of[[-7,0],[-4,3],[-1.5,5.5],[1,3],[4,0]])F(x-e,y+o-e,3+e*2,3+e*2,c)}); // two arrows: jump twice
+}
 function wizard(t){B(-6,0,12,6,'#6a35b8');B(-5,6,10,9,'#7d45d0');F(-1,1,2,13,'#ffd75e');
   B(-5,14,10,7,'#f2b48c');F(-4,17,1.8,2.4,'#2a1238');F(-.5,17,1.8,2.4,'#2a1238');B(-6,8,9,7,'#ffffff');F(-4,14.4,5,.9,'#d9cfe4');
   B(-9,21,18,3,'#5a2aa3');B(-5,24,10,4,'#7d45d0');B(-3,28,7,4,'#7d45d0');B(0,32,5,3,'#7d45d0');F(-3,25,2,2,'#ffd75e');F(1,29,2,2,'#ffd75e');
@@ -333,6 +410,25 @@ const THEMES=[
     dusk:{a:'#2f6f8a',b:'#f5d067',far:'#6fa070',mid:'#3f7560',turf:'#b8b03a',soil:'#47503f',sun:'#ff9a5c'},
     night:{a:'#0c2a3a',b:'#2f7a6a',far:'#22594f',mid:'#17403f',turf:'#3fbf7a',soil:'#21383a',sun:'#f4f0ff'}},
 ];
+// boss worlds, also in order. bits = the colours he bursts into
+const BOSSES=[
+  {name:'boss-volcano',boss:'lava',prop:'volcano',trees:['#5a3040','#6b3a44','#4f2a3c'],plat:'#8a4a4a',bits:['#ff7a1a','#ffd75e','#6a3040'],
+    day:{a:'#7a2f3f',b:'#ffa45c',far:'#9c4a4a',mid:'#7a3844',turf:'#ff8a2a',soil:'#3a2230',sun:'#ffd75e'},
+    dusk:{a:'#4f1d3a',b:'#ff7a3c',far:'#7a3040',mid:'#5a2438',turf:'#ff6a1f',soil:'#321a2a',sun:'#ffb03c'},
+    night:{a:'#1c0a1e',b:'#8a2a2a',far:'#4a1a2a',mid:'#36141f',turf:'#ff5a1a',soil:'#28141f',sun:'#ffd9b0'}},
+  {name:'boss-pine',boss:'ogre',prop:'pine',trees:['#2f7a4a','#3f9150','#4f8a3a'],plat:'#a8683c',bits:['#8fbf4a','#c8e88a','#7a4636'],
+    day:{a:'#4f93a8',b:'#dff0b8',far:'#8fba88',mid:'#5c9a62',turf:'#5fa83c',soil:'#5e4632',sun:'#fff3a0'},
+    dusk:{a:'#4a4a80',b:'#f0b070',far:'#a08a62',mid:'#66704a',turf:'#8a8f35',soil:'#4f3a30',sun:'#ff9a5c'},
+    night:{a:'#0e1f2e',b:'#2c5550',far:'#1f4440',mid:'#152f2c',turf:'#3c8a4a',soil:'#2a2420',sun:'#f4f0ff'}},
+  {name:'boss-farm',boss:'pig',prop:'farm',trees:['#5fae4a','#5fae4a','#5fae4a'],plat:'#c9583a',bits:['#ff9fb4','#ffd3de','#7a4636'],
+    day:{a:'#58b8f0',b:'#fdf3c8',far:'#b5dc88',mid:'#8cc463',turf:'#e8c23e',soil:'#8a5a34',sun:'#ffe27a'},
+    dusk:{a:'#c0608a',b:'#ffd08a',far:'#c8a060',mid:'#98803f',turf:'#d89a34',soil:'#6f4436',sun:'#ff8a5c'},
+    night:{a:'#1a2258',b:'#5f5a9a',far:'#3f5070',mid:'#2c3c58',turf:'#b8963c',soil:'#45304a',sun:'#f4f0ff'}},
+  {name:'boss-ice',boss:'yeti',prop:'ice',trees:['#8fe6ff','#a8d8ff','#c0f4ff'],plat:'#5fb8e0',bits:['#f0f7ff','#8fc7ee','#ffffff'],
+    day:{a:'#3fa8c8',b:'#dffaff',far:'#9fdcea',mid:'#6fb8d4',turf:'#c8f8ff',soil:'#3f7fa8',sun:'#fff6d0'},
+    dusk:{a:'#4a5fc0',b:'#c8b8ff',far:'#8a9fe0',mid:'#5f74c0',turf:'#a8d8ff',soil:'#3a5a98',sun:'#ffc4e0'},
+    night:{a:'#081a3a',b:'#1f8a8a',far:'#1f5a7a',mid:'#153f5c',turf:'#7fe0f0',soil:'#1f3f66',sun:'#f4f0ff'}},
+];
 let pal,pk=-1;
 function palette(){const {day,dusk,night,name}=S.theme,p=S.x/L,a=clamp((p-.36)/.1,0,1),b=clamp((p-.6)/.1,0,1),k=name+Math.round(a*40)+'/'+Math.round(b*40);
   if(k===pk)return;pk=k;pal={};for(const c in day)pal[c]=mix(mix(day[c],dusk[c],Math.round(a*40)/40),night[c],Math.round(b*40)/40);pal.n=b}
@@ -347,7 +443,17 @@ function sky(){
   const hills=(k,wd,c,lo,hi,sd)=>{const o=S.cam*k,i0=Math.floor(o/wd);for(let i=i0;i<i0+vw/wd+2;i++){const m=Math.floor((lo+hi*(.5+.5*sin(i*.55+sd))*(.6+.4*hash(i+sd)))*2)/2,x=(i*wd-o)*u;rect(x,gy-m*u,wd*u,m*u,c);rect(x,gy-m*u,wd*u,.16*u,mix(c,'#ffffff',.25))}};
   hills(.18,1.2,pal.far,1.6,4,2);hills(.4,.9,pal.mid,.6,2.3,9);
 }
+const PROPS={ // scenery for boss levels: n picks one of three, k is its colour, q darkens at night
+  volcano(n,k,q){const z=n*3,o=q('#ff7a1a');B(-22-z,0,44+z*2,9,k);B(-16-z,9,32+z*2,9,k);B(-10-z,18,20+z*2,9,k);F(-7-z,25,14+z*2,3,'#ff7a1a');F(-4,14,3,12,'#ff7a1a');F(2,6,3,20,'#ffb03c');F(-3+sin(S.t*2+n)*2,31+S.t*6%12,4,4,o)},
+  pine(n,k,q){B(-3,0,6,14,q('#7a4636'));B(-17,12,34,11,k);B(-13,23,26,10,k);B(-9,33,18,9,k);if(n)B(-4,42,8,6,k)},
+  farm(n,k,q){
+    if(n===0){B(-20,0,40,24,q('#d0432f'));B(-23,24,46,5,q('#7a3a3a'));B(-16,29,32,5,q('#7a3a3a'));B(-9,34,18,4,q('#7a3a3a'));F(-8,0,16,15,q('#fff6df'));F(-6,0,12,13,q('#8a3a2c'));F(-3,18,6,4,q('#fff6df'))}
+    else if(n===1){B(-16,0,32,12,q('#f0c848'));B(-11,12,22,9,q('#f0c848'));for(const x of[-8,6])F(x,0,2,12,q('#b8842c'));F(-1,12,2,9,q('#b8842c'))}
+    else{B(-3,0,6,22,q('#7a4636'));B(-15,20,30,13,k);B(-10,32,20,9,k);for(const[x,y]of[[-10,24],[4,28],[-3,35],[9,23]])F(x,y,3,3,q('#f0433a'))}},
+  ice(n,k){B(-13,0,9,18+n*4,k);B(5,0,9,14+n*3,k);B(-6,0,12,32+n*5,k);F(-3,8,3,16,lit(k));F(-10,5,2,8,lit(k))}
+};
 function tree(i){const x=i*6.5+hash(i)*3,n=Math.floor(hash(i+7)*3),c=S.theme.trees[n],k=pal.n>.3?mix(c,'#33246e',.5*pal.n):c;
+  const prop=PROPS[S.theme.prop];if(prop){at(x,0,()=>prop(n,k,c=>pal.n>.3?mix(c,'#33246e',.5*pal.n):c));return}
   at(x,0,()=>{B(-3,0,6,22,'#7a4636');B(-15,20,30,13,k);B(-10,32,20,9,k);F(-10,24,4,4,lit(k));F(4,27,4,4,lit(k));F(-3,35,4,3,lit(k))})}
 function ground(){
   const i0=Math.floor(S.cam),rows=Math.ceil((h-gy)/u)+1;
@@ -379,17 +485,20 @@ function draw(){
   for(const i of S.items)if(!i.got){const x=X(i.x);if(x>-u&&x<w+u)gemAt(x,Y(i.y+(calm?0:sin(S.t*3+i.x)*.06)))}
   if(X(WIZ)>-2*u&&X(WIZ)<w+2*u){shadow(WIZ);at(WIZ,0,()=>wizard(S.t))}
   for(const f of S.foes){const x=X(f.x);if(f.dead||x<-2*u||x>w+2*u)continue;shadow(f.x);at(f.x,f.y,()=>({skeleton,zombie,jelly,fire})[f.k](S.t+f.s))}
+  drawBoss();
   if(S.mode==='end')castle();
   if(S.dragon)at(S.dragon.x,S.dragon.y,()=>dragon(S.t));
   if(S.mode==='ride')at(S.x,S.y-.3,()=>dragon(S.t,true),clamp(-S.vy*.035,-.2,.2));
   else{shadow(S.x);const roll=S.tumble>0&&!calm?(1-S.tumble/.7)*Math.PI*2:0;if(!(S.inv>0&&S.tumble<=0&&Math.floor(S.t*14)%2))at(S.x,S.y,()=>knight(S.mode==='run'&&S.ground&&!S.wait),roll)}
   for(const b of S.bits){const s=b.s*u;rect(X(b.x)-s/2,Y(b.y)-s/2,s,s,b.c)}
+  if(S.plus){g.font=u*.95+'px Bungee,"Arial Black",sans-serif';g.textAlign='center';g.lineJoin='round';g.lineWidth=u*.25;g.strokeStyle='#2a1238';g.fillStyle='#ffc93c';const t='+'+TUNE.bossPoints,x=X(S.plus.x),y=Y(S.plus.y+S.plus.t);g.strokeText(t,x,y);g.fillText(t,x,y)}
   if(S.wait)hand();
   gemAt(38,37,34/u);
   if(S.mode!=='end'){ // path to the castle
     const bw=Math.min(320,w*.62),bx=(w-bw)/2,by=h-24,p=clamp(S.x/L,0,1);
     rect(bx-3,by-3,bw+6,14,'#2a1238');rect(bx,by,bw,8,'#ffffff');rect(bx,by,bw*p,8,'#ffc93c');
     rect(bx+bw*p-8,by-6,16,20,'#2a1238');rect(bx+bw*p-5,by-3,10,14,HERO.plume);
+    if(S.boss&&!S.boss.dead){const x=bx+bw*S.boss.x/L-12,c=S.theme.bits[0];rect(x-3,by-9,22,24,'#2a1238');rect(x,by-6,16,18,c);rect(x+2,by,4,5,'#2a1238');rect(x+9,by,4,5,'#2a1238');rect(x+2,by+8,11,2,'#2a1238')}
     const cx=bx+bw+2;rect(cx-3,by-13,30,27,'#2a1238');for(const i of[0,9,18])rect(cx+i,by-10,6,8,'#b9b4d0');rect(cx,by-4,24,15,'#b9b4d0');rect(cx+9,by+2,6,9,'#8a4b2c');
   }
   if(S.mode==='end'&&canReplay()){const k=u*(.62+.05*sin(S.t*5)),x=w/2,y=Math.min(h-k-10,gy+k+u*.25);rect(x-k-4,y-k-4,k*2+8,k*2+8,'#2a1238');rect(x-k,y-k,k*2,k*2,'#ffc93c');g.fillStyle='#2a1238';g.beginPath();g.moveTo(x-k*.4,y-k*.55);g.lineTo(x+k*.6,y);g.lineTo(x-k*.4,y+k*.55);g.fill()}
