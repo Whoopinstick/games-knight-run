@@ -361,7 +361,24 @@ const BOSS={
   B(-25,24+s,9,20,c);B(-26,43+s,10,7,b);B(16,24-s,9,20,c);B(16,43-s,10,7,b);
   B(-18,10,36,25,c);for(let i=0;i<6;i++)F(-18+i*6,8+i%2*2,4,5,i%2?'#d3e4f7':c);F(-10,14,20,13,'#d3e4f7');
   B(-14,31,28,20,c);F(-14,49,5,4,c);F(-4,50,6,3,c);F(8,49,6,4,c);B(-11,33,20,14,b);
-  EYE(-9,40,6);EYE(1,40,6);F(-10,46,8,2,'#ffffff');F(0,46,8,2,'#ffffff');F(-8,34,14,4.5,'#2a1238');F(-7,36,2.4,2.5,'#fff');F(-2,36,2.4,2.5,'#fff');F(3,36,2.4,2.5,'#fff')}
+  EYE(-9,40,6);EYE(1,40,6);F(-10,46,8,2,'#ffffff');F(0,46,8,2,'#ffffff');F(-8,34,14,4.5,'#2a1238');F(-7,36,2.4,2.5,'#fff');F(-2,36,2.4,2.5,'#fff');F(3,36,2.4,2.5,'#fff')},
+ tiger(t){const s=sin(t*3)*1.2,c='#ff9a3c',d='#d97a28',k='#3a2230',wh='#fff3e0';
+  B(19,25,8,5,c);B(24,27,4,12+s,c);F(24,32,4,2,k);B(23,38+s,6,7,k);
+  B(-10,0,8,13,d);B(12,0,8,13,d);B(-14,0,8,12,c);B(7,0,8,12,c);for(const x of[-14,7]){F(x,0,8,3,wh);F(x+3,6,5,1.6,k)}
+  B(-13,10,34,27,c);F(-11,10,30,4,wh);for(let i=0;i<4;i++)F(3+i*4.6,23+i%2*3,2.2,14-i%2*3,k);
+  g.save();g.translate(0,s*u/16);B(-22,42,8,9,c);F(-20,43,4,5,'#ffb8a0');B(-6,42,8,9,c);F(-4,43,4,5,'#ffb8a0');B(-23,17,26,27,c);
+  F(-11.5,37,3,7,k);F(-16,40,2.4,4,k);F(-6.4,40,2.4,4,k);for(const y of[25,30]){F(-23,y,3.5,1.8,k);F(-.5,y,3.5,1.8,k)}
+  B(-20,18,20,10,wh);F(-13,25.5,6,3,'#e0607a');F(-17,19.5,14,4.5,k);F(-16,21,2.4,3,'#fff');F(-6.4,21,2.4,3,'#fff');
+  EYE(-19,31,6);EYE(-7,31,6);g.restore()},
+ vampire(t){const s=sin(t*2.4)*1.5,c='#cdbbe8',cape='#4a2a66',red='#d83a4a',suit='#3a2c50',hair='#2a1c3a';
+  B(-20-s*.5,3,40+s,32,cape);F(-17,3,34,30,red);for(const x of[-12,-1,10])F(x,3,2,28,'#a82440');
+  B(-19,29,9,16,cape);B(10,29,9,16,cape);F(-16,31,6,12,red);F(10,31,6,12,red);
+  B(-9,0,7,12,suit);B(2,0,7,12,suit);F(-10,0,8,3,hair);F(1,0,8,3,hair);
+  B(-10,11,20,21,suit);F(-4,13,8,18,'#fff');F(-1.5,20,3,3,'#ffc93c');B(-6,28,5,4,red);B(1,28,5,4,red);
+  B(-24,20+s,15,7,suit);B(-29,20+s,6,7,c);F(-31,25+s,3,1.6,'#fff');F(-31,21+s,3,1.6,'#fff');B(10,16-s,7,15,suit);B(10,12-s,7,5,c);
+  B(-15,37,5,7,c);B(10,37,5,7,c);B(-11,31,22,18,c);B(-12,45,24,7,hair);F(-3,42,6,4,hair);F(-11,40,2.4,6,hair);F(8.6,40,2.4,6,hair);
+  EYE(-8,37.5,5.5,red);EYE(2,37.5,5.5,red);F(-9,43,6,1.8,hair);F(3,43,6,1.8,hair);F(-7,33.5,14,2.6,'#5a1f34');F(-5.5,31.6,2.6,4,'#fff');F(3,31.6,2.6,4,'#fff');
+  const y=44+sin(t*3)*3,f=sin(t*14)*2.5;B(25,y,5,5,'#9a6ad0');B(19,y+1+f,6,3,'#9a6ad0');B(30,y+1+f,6,3,'#9a6ad0');F(25.6,y+2.4,1.4,1.4,hair);F(28,y+2.4,1.4,1.4,hair)} // with a pet bat
 };
 function drawBoss(){
   const b=S.boss;if(!b||b.dead>.5||X(b.x)>w+3*u||X(b.x)<-3*u)return;
@@ -416,14 +433,22 @@ const BOSSES=[
     day:{a:'#7a2f3f',b:'#ffa45c',far:'#9c4a4a',mid:'#7a3844',turf:'#ff8a2a',soil:'#3a2230',sun:'#ffd75e'},
     dusk:{a:'#4f1d3a',b:'#ff7a3c',far:'#7a3040',mid:'#5a2438',turf:'#ff6a1f',soil:'#321a2a',sun:'#ffb03c'},
     night:{a:'#1c0a1e',b:'#8a2a2a',far:'#4a1a2a',mid:'#36141f',turf:'#ff5a1a',soil:'#28141f',sun:'#ffd9b0'}},
-  {name:'boss-pine',boss:'ogre',prop:'pine',trees:['#2f7a4a','#3f9150','#4f8a3a'],plat:'#a8683c',bits:['#8fbf4a','#c8e88a','#7a4636'],
-    day:{a:'#4f93a8',b:'#dff0b8',far:'#8fba88',mid:'#5c9a62',turf:'#5fa83c',soil:'#5e4632',sun:'#fff3a0'},
-    dusk:{a:'#4a4a80',b:'#f0b070',far:'#a08a62',mid:'#66704a',turf:'#8a8f35',soil:'#4f3a30',sun:'#ff9a5c'},
-    night:{a:'#0e1f2e',b:'#2c5550',far:'#1f4440',mid:'#152f2c',turf:'#3c8a4a',soil:'#2a2420',sun:'#f4f0ff'}},
+  {name:'boss-bamboo',boss:'tiger',prop:'bamboo',trees:['#5aa845','#7cb93f','#4a9a5a'],plat:'#c89a4a',bits:['#ff9a3c','#3a2230','#fff3e0'],
+    day:{a:'#7cc6b0',b:'#f6f3c4',far:'#b4d8a0',mid:'#92c888',turf:'#74b84a',soil:'#6b5a3a',sun:'#fff3a0'},
+    dusk:{a:'#8a4a78',b:'#ffc07a',far:'#c09a70',mid:'#9a9058',turf:'#a8a040',soil:'#574232',sun:'#ff8a5c'},
+    night:{a:'#101c3c',b:'#3a6a70',far:'#28505a',mid:'#1c3a44',turf:'#4a9a58',soil:'#2c2a30',sun:'#f4f0ff'}},
   {name:'boss-farm',boss:'pig',prop:'farm',trees:['#5fae4a','#5fae4a','#5fae4a'],plat:'#c9583a',bits:['#ff9fb4','#ffd3de','#7a4636'],
     day:{a:'#58b8f0',b:'#fdf3c8',far:'#b5dc88',mid:'#8cc463',turf:'#e8c23e',soil:'#8a5a34',sun:'#ffe27a'},
     dusk:{a:'#c0608a',b:'#ffd08a',far:'#c8a060',mid:'#98803f',turf:'#d89a34',soil:'#6f4436',sun:'#ff8a5c'},
     night:{a:'#1a2258',b:'#5f5a9a',far:'#3f5070',mid:'#2c3c58',turf:'#b8963c',soil:'#45304a',sun:'#f4f0ff'}},
+  {name:'boss-castle',boss:'vampire',prop:'castle',trees:['#9a90b8','#a89cc4','#8f86b0'],plat:'#8a5a9a',bits:['#d83a4a','#cdbbe8','#4a2a66'],
+    day:{a:'#6a6aa8',b:'#f0c8d0',far:'#b8a8cc',mid:'#a294bc',turf:'#b8b0cc',soil:'#5a5270',sun:'#ffe0b0'},
+    dusk:{a:'#4a2560',b:'#e0707a',far:'#80507f',mid:'#5c3a68',turf:'#8f7fae',soil:'#443a5a',sun:'#ffb08a'},
+    night:{a:'#140a28',b:'#5a2450',far:'#36204a',mid:'#281838',turf:'#7a6aa0',soil:'#2c2440',sun:'#ff9a8a'}},
+  {name:'boss-pine',boss:'ogre',prop:'pine',trees:['#2f7a4a','#3f9150','#4f8a3a'],plat:'#a8683c',bits:['#8fbf4a','#c8e88a','#7a4636'],
+    day:{a:'#4f93a8',b:'#dff0b8',far:'#8fba88',mid:'#5c9a62',turf:'#5fa83c',soil:'#5e4632',sun:'#fff3a0'},
+    dusk:{a:'#4a4a80',b:'#f0b070',far:'#a08a62',mid:'#66704a',turf:'#8a8f35',soil:'#4f3a30',sun:'#ff9a5c'},
+    night:{a:'#0e1f2e',b:'#2c5550',far:'#1f4440',mid:'#152f2c',turf:'#3c8a4a',soil:'#2a2420',sun:'#f4f0ff'}},
   {name:'boss-ice',boss:'yeti',prop:'ice',trees:['#8fe6ff','#a8d8ff','#c0f4ff'],plat:'#5fb8e0',bits:['#f0f7ff','#8fc7ee','#ffffff'],
     day:{a:'#3fa8c8',b:'#dffaff',far:'#9fdcea',mid:'#6fb8d4',turf:'#c8f8ff',soil:'#3f7fa8',sun:'#fff6d0'},
     dusk:{a:'#4a5fc0',b:'#c8b8ff',far:'#8a9fe0',mid:'#5f74c0',turf:'#a8d8ff',soil:'#3a5a98',sun:'#ffc4e0'},
@@ -450,7 +475,12 @@ const PROPS={ // scenery for boss levels: n picks one of three, k is its colour,
     if(n===0){B(-20,0,40,24,q('#d0432f'));B(-23,24,46,5,q('#7a3a3a'));B(-16,29,32,5,q('#7a3a3a'));B(-9,34,18,4,q('#7a3a3a'));F(-8,0,16,15,q('#fff6df'));F(-6,0,12,13,q('#8a3a2c'));F(-3,18,6,4,q('#fff6df'))}
     else if(n===1){B(-16,0,32,12,q('#f0c848'));B(-11,12,22,9,q('#f0c848'));for(const x of[-8,6])F(x,0,2,12,q('#b8842c'));F(-1,12,2,9,q('#b8842c'))}
     else{B(-3,0,6,22,q('#7a4636'));B(-15,20,30,13,k);B(-10,32,20,9,k);for(const[x,y]of[[-10,24],[4,28],[-3,35],[9,23]])F(x,y,3,3,q('#f0433a'))}},
-  ice(n,k){B(-13,0,9,18+n*4,k);B(5,0,9,14+n*3,k);B(-6,0,12,32+n*5,k);F(-3,8,3,16,lit(k));F(-10,5,2,8,lit(k))}
+  ice(n,k){B(-13,0,9,18+n*4,k);B(5,0,9,14+n*3,k);B(-6,0,12,32+n*5,k);F(-3,8,3,16,lit(k));F(-10,5,2,8,lit(k))},
+  bamboo(n,k){[-15,-7,1,9].forEach((x,i)=>{const t=34+(i*7+n*5)%16;B(x,0,4,t,k);for(let y=8;y<t;y+=9)F(x-.5,y,5,1.4,dim(k));B(x-6,t-5-i%2*4,8,3.5,lit(k));B(x+2,t-1,8,3.5,lit(k))})},
+  castle(n,k,q){const cap=(x,y,m)=>{for(let i=0;i<m;i++)B(x+i*9,y,6,5,k)};
+    if(n===0){B(-15,0,30,38,k);B(-18,36,36,6,k);cap(-18,42,4);F(-4,20,8,11,q('#ffd75e'));F(-.8,20,1.6,11,k);F(-4,25,8,1.6,k)}
+    else if(n===1){B(-24,0,48,22,k);cap(-24,22,5);F(-8,0,16,14,'#2a1238');for(let i=-6;i<8;i+=4)F(i,0,1.4,14,q('#8f88b0'))}
+    else{B(-12,0,24,30,k);cap(-12,30,3);F(-6,8,12,18,q('#d83a4a'));F(-6,6,4,2,q('#d83a4a'));F(2,6,4,2,q('#d83a4a'));F(-2,13,4,8,q('#ffc93c'))}}
 };
 function tree(i){const x=i*6.5+hash(i)*3,n=Math.floor(hash(i+7)*3),c=S.theme.trees[n],k=pal.n>.3?mix(c,'#33246e',.5*pal.n):c;
   const prop=PROPS[S.theme.prop];if(prop){at(x,0,()=>prop(n,k,c=>pal.n>.3?mix(c,'#33246e',.5*pal.n):c));return}
