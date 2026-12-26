@@ -20,10 +20,43 @@ svg{display:block;width:100%;height:100%}
 #title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding-top:clamp(74px,15vh,170px);gap:clamp(12px,3vh,28px);pointer-events:none}
 h1{margin:0;font-size:clamp(38px,9vw,76px);line-height:1;font-weight:400;color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;text-align:center}
 #play{pointer-events:auto;width:clamp(84px,17vh,120px);aspect-ratio:1;padding:20px;background:var(--gold);box-shadow:inset 0 -9px 0 #e08a1e,inset 0 0 0 4px var(--ink)}
+#tally{position:absolute;left:20px;top:64px;display:grid;gap:5px;font-size:19px;color:#fff}
+#tally div{display:flex;align-items:center;gap:7px;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill}
+#tally svg{width:24px;height:24px;flex:none}
+#stars{flex-wrap:wrap;max-width:132px}
+#end{position:absolute;left:0;right:0;top:12px;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;text-align:center;color:#fff}
+#meter{position:relative;width:min(300px,100vw - 330px);height:44px;margin-right:20px}
+#track{position:absolute;inset:6px 0;background:#fff;border:4px solid var(--ink);overflow:hidden}
+#fill{height:100%;width:0;background:var(--gold);box-shadow:inset 0 -5px 0 #e08a1e}
+#count{position:absolute;inset:0 26px 0 0;display:grid;place-items:center;font-size:17px;color:var(--ink);white-space:nowrap}
+#meter svg{position:absolute;right:-26px;top:-4px;width:52px;height:52px}
+#best,#prize{-webkit-text-stroke:8px var(--ink);paint-order:stroke fill}
+#best{font-size:clamp(26px,5vh,36px);color:var(--gold);animation:pop .5s}
+#prize{display:flex;flex-direction:column;align-items:center;font-size:clamp(44px,13vh,96px);animation:pop .7s}
+#prize svg{width:clamp(90px,30vh,220px);height:clamp(90px,30vh,220px);margin-bottom:-.25em;animation:wiggle 1s infinite alternate ease-in-out}
+@keyframes pop{0%{transform:scale(0)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes wiggle{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+@media(orientation:portrait){#end{top:160px}#meter{width:min(300px,100vw - 90px)}#prize{font-size:7vh}#prize svg{width:15vh;height:15vh}}
+@media(prefers-reduced-motion:reduce){#best,#prize,#prize svg{animation:none}}
 [hidden]{display:none!important}
 </style></head><body>
 <canvas id="c" aria-label="Knight game. Tap or press space to jump."></canvas>
+<svg hidden><defs>
+<symbol id="star" viewBox="0 0 16 16"><path fill="#ffc93c" stroke="#2a1238" stroke-width="1.4" d="M7 1h2v2h1v2h5v2h-1v1h-1v1h-1v2h1v3h-2v-1H9v-1H7v1H5v1H3v-3h1V9H3V8H2V7H1V5h5V3h1z"/></symbol>
+<symbol id="crown" viewBox="0 0 16 16"><path fill="#ffc93c" stroke="#2a1238" stroke-width="1.4" d="M1 4h2v2h2v2h2V3h2v5h2V6h2V4h2v9H1z"/></symbol>
+<symbol id="chest" viewBox="0 0 16 16"><path fill="#b5643a" stroke="#2a1238" stroke-width="1.4" d="M1 3h14v11H1z"/><path fill="#ffc93c" d="M2 7h12v1.6H2zM6.5 6h3v4.5h-3z"/></symbol>
+</defs></svg>
 <div id="gems" hidden>0</div>
+<div id="tally" hidden>
+<div role="img" id="bestRow"><svg><use href="#crown"/></svg><span id="bestNum">0</span></div>
+<div role="img" id="totalRow"><svg><use href="#chest"/></svg><span id="totalNum">0</span></div>
+<div id="stars" aria-hidden="true"></div>
+</div>
+<div id="end" hidden>
+<div id="meter"><div id="track"><div id="fill"></div></div><div id="count"></div><svg><use href="#star"/></svg></div>
+<div id="best" hidden>New high score!</div>
+<div id="prize" role="status" hidden><svg><use href="#star"/></svg><span id="prizeNum"></span></div>
+</div>
 <div id="bar">
 <button id="speed" aria-label="Speed: slow"><svg viewBox="0 0 16 16"><g id="speedIcon"></g></svg></button>
 <button id="sound" aria-label="Sound on"><svg viewBox="0 0 16 16" fill="#2a1238"><path d="M1 5h3l4-4v14l-4-4H1z"/><path id="waves" d="M10 5h2v6h-2zM13 3h2v10h-2z"/></svg></button>
@@ -38,6 +71,7 @@ const TUNE = {
   gravity: 26, jump: 10.6,   // jump feel
   jumps: 2,                  // 2 = double jump
   gemReach: 1.05,            // how close counts as "got it"
+  prize: 500,                // a big star every time the total passes this many
 };
 const HERO = { tunic:'#2f6fe0', steel:'#c9d3e2', plume:'#f0433a', shield:'#ffc93c' };
 const CASTLE = [             // the castle he builds. Change it!
@@ -91,6 +125,7 @@ const sfx={
   brick:i=>tone(220*Math.pow(2,(i%15)/12),.07,'square',.09),
   magic:()=>[0,1,2,3,4,5,6,7].forEach(i=>tone(SCALE[i],.25,'triangle',.16,SCALE[i],i*.06)),
   win:()=>[0,2,3,5,3,5,7].forEach((n,i)=>tone(SCALE[n],.3,'square',.1,SCALE[n],i*.13)),
+  prize:()=>[0,2,4,7,4,7,7].forEach((n,i)=>{tone(SCALE[n],.35,'square',.1,SCALE[n],i*.12);tone(SCALE[n]/2,.35,'triangle',.2,SCALE[n]/2,i*.12)}),
 };
 const BASS=[131,131,196,131,175,175,220,175,147,147,220,147,196,196,247,196], TUNE2=[0,3,0,5,0,4,2,0,0,2,0,4,0,3,5,0];
 function music(){
@@ -107,9 +142,12 @@ function music(){
 // ---------- level ----------
 const L=TUNE.length, WIZ=Math.round(L*.42), OFF=Math.round(L*.66);
 let fast=load('kr-fast','0')==='1', S;
+const ALL={best:0,total:0,runs:0}; // this session only: a refresh starts over
 function reset(mode){
   S={mode,x:0,y:0,vy:0,left:TUNE.jumps,t:0,gems:0,combo:0,inv:0,tumble:0,cam:-3,foes:[],items:[],plats:[],bits:[],
-     taught:false,wait:false,zap:0,dragon:null,built:[],order:[],bt:0,done:0,ground:true};
+     taught:false,wait:false,zap:0,dragon:null,built:[],order:[],bt:0,done:0,ground:true,
+     theme:THEMES[mode==='run'?ALL.runs++%THEMES.length:0],score:0,from:0,shown:0,won:0};
+  $('end').hidden=$('best').hidden=$('prize').hidden=true;
   const gem=(x,y)=>S.items.push({x,y});
   let x=13,n=0;
   while(x<L-9){
@@ -128,13 +166,39 @@ function reset(mode){
   S.order.sort((a,b)=>a.j-b.j||a.i-b.i);
   hud();
 }
-function hud(){$('gems').textContent=S.gems;$('gems').hidden=S.mode==='title'}
+function hud(){$('gems').textContent=S.gems;$('gems').hidden=$('tally').hidden=S.mode==='title';tally(ALL.total)}
+function tally(total){
+  const stars=Math.floor(total/TUNE.prize);
+  $('bestNum').textContent=ALL.best;$('totalNum').textContent=total;
+  $('bestRow').setAttribute('aria-label','High score: '+ALL.best);$('totalRow').setAttribute('aria-label','Total: '+total);
+  if($('stars').childElementCount!==stars)$('stars').innerHTML='<svg><use href="#star"/></svg>'.repeat(stars);
+}
+// the castle is finished: bank the points, then count them up into the star meter
+function finish(){
+  S.score=Math.max(S.gems,S.order.length);S.from=S.shown=ALL.total;ALL.total+=S.score;
+  S.won=Math.floor(ALL.total/TUNE.prize)-Math.floor(S.from/TUNE.prize);
+  $('gems').textContent=S.score;
+  if(S.score>ALL.best){ALL.best=S.score;$('best').hidden=false}
+  $('end').hidden=false;meter();
+}
+function meter(){const n=S.shown,P=TUNE.prize;tally(n);$('fill').style.width=n%P/P*100+'%';$('count').textContent=n+' / '+(Math.floor(n/P)+1)*P}
+function countUp(){
+  const was=S.shown;S.shown=Math.round(S.from+S.score*clamp((S.done-.6)/1.4,0,1));
+  if(S.shown===was)return;
+  meter();if(Math.floor(was/10)!==Math.floor(S.shown/10))tone(500+(S.shown-S.from)*3,.06,'triangle',.12);
+  const star=Math.floor(S.shown/TUNE.prize);
+  if(star>Math.floor(was/TUNE.prize)){
+    $('prizeNum').textContent=star*TUNE.prize+'!';$('prize').hidden=false;sfx.prize();
+    for(let i=0;i<7;i++)burst(S.cam+vw*(i+.5)/7,4+R()*3,['#ffc93c','#ffffff','#ff7ac0','#5ff0e0'],26,9);
+  }
+}
+const canReplay=()=>S.done>(S.won?5:2.2); // a star gets time to shine
 function burst(x,y,cols,n=14,p=5){if(calm)n=Math.ceil(n/3);for(let i=0;i<n&&S.bits.length<320;i++)S.bits.push({x,y,vx:(R()-.5)*p*1.6,vy:R()*p+1,c:cols[i%cols.length],s:.1+R()*.16,l:.6+R()*.6})}
 
 function press(){
   wake();
   if(S.mode==='title'){reset('run');$('title').hidden=true;hud();sfx.magic();return}
-  if(S.mode==='end'){if(S.done>2){reset('run');hud();sfx.magic()}return}
+  if(S.mode==='end'){if(canReplay()){reset('run');hud();sfx.magic()}return}
   if(S.mode==='ride'){S.vy=5.2;sfx.flap();return}
   if(S.wait){S.wait=false;S.taught=true}
   if(S.left>0){S.vy=TUNE.jump*(S.ground?1:.85);S.left--;S.ground=false;S.combo=0;sfx.jump();burst(S.x,S.y,['#ffffff','#e8d9c0'],5,2)}
@@ -181,10 +245,10 @@ function tick(dt){
     if(S.bt>1.1&&!S.done){
       S.acc=(S.acc||0)+dt*13;
       while(S.acc>=1&&S.built.length<S.order.length){S.acc--;const i=S.built.length,magic=i>=S.gems;S.built.push({...S.order[i],t:0,magic});sfx.brick(i);$('gems').textContent=i+1}
-      if(S.built.length===S.order.length){S.done=.001;$('gems').textContent=Math.max(S.gems,S.order.length);sfx.win()}
+      if(S.built.length===S.order.length){S.done=.001;finish();sfx.win()}
     }
     for(const b of S.built)b.t+=dt;
-    if(S.done){const o=S.done;S.done+=dt;if(Math.floor(o*2)!==Math.floor(S.done*2)&&S.done<12){const c=[['#ffd75e','#fff'],['#ff7ac0','#fff'],['#5ff0e0','#fff']][Math.floor(R()*3)];burst(L+R()*7,5.5+R()*1.5,c,22,6);tone(200+R()*200,.25,'triangle',.12,900)}}
+    if(S.done){const o=S.done;S.done+=dt;countUp();if(Math.floor(o*2)!==Math.floor(S.done*2)&&S.done<12){const c=[['#ffd75e','#fff'],['#ff7ac0','#fff'],['#5ff0e0','#fff']][Math.floor(R()*3)];burst(L+R()*7,5.5+R()*1.5,c,22,6);tone(200+R()*200,.25,'triangle',.12,900)}}
   }
   if(S.dragon?.go){S.dragon.x+=11*dt;S.dragon.y+=2.5*dt;if(S.dragon.x>S.x+20)S.dragon=null}
   if(S.mode!=='end')for(const i of S.items)if(!i.got&&Math.abs(i.x-S.x)<TUNE.gemReach&&Math.abs(i.y-S.y-.75-(S.mode==='ride'?.4:0))<TUNE.gemReach+.1){i.got=1;S.gems++;sfx.gem();burst(i.x,i.y,['#5ff0e0','#ffffff'],5,3);hud()}
@@ -246,12 +310,32 @@ function dragon(t,rider){const c='#e23b4e',y='#ffb84a',f=sin(t*9)*6;
 function gemAt(x,y,s=1){g.save();g.translate(x,y);g.scale(s,s);const q=calm?1:.72+.28*Math.abs(sin(S.t*3+x*.01));g.scale(q,1);
   B(-3,-5,6,10,'#1fb8c9');B(-5,-3,10,6,'#2fd6d6');F(-3,-3,6,6,'#5ff0e0');F(-3,1,2.4,2.4,'#ffffff');g.restore()}
 
-const DAY={a:'#3fb4e6',b:'#c9f1f0',far:'#8fcfe6',mid:'#5aa7cf',turf:'#2fbf9b',soil:'#8a4f6d',sun:'#ffe27a'};
-const DUSK={a:'#7a4bb8',b:'#ffb27a',far:'#c878a8',mid:'#8d4d96',turf:'#e2744f',soil:'#6b3563',sun:'#ff7f5c'};
-const NIGHT={a:'#1c1450',b:'#5a3f9e',far:'#46358a',mid:'#33246e',turf:'#4d7de0',soil:'#3a2562',sun:'#f4f0ff'};
+// one world per run, in this order, then around again. Each goes day > dusk > night.
+const THEMES=[
+  {name:'meadow',trees:['#ff9d3c','#ff6f91','#ffd04a'],plat:'#f28c38',
+    day:{a:'#3fb4e6',b:'#c9f1f0',far:'#8fcfe6',mid:'#5aa7cf',turf:'#2fbf9b',soil:'#8a4f6d',sun:'#ffe27a'},
+    dusk:{a:'#7a4bb8',b:'#ffb27a',far:'#c878a8',mid:'#8d4d96',turf:'#e2744f',soil:'#6b3563',sun:'#ff7f5c'},
+    night:{a:'#1c1450',b:'#5a3f9e',far:'#46358a',mid:'#33246e',turf:'#4d7de0',soil:'#3a2562',sun:'#f4f0ff'}},
+  {name:'snow',trees:['#e8f6ff','#9fd8e8','#4fa99a'],plat:'#7fc4ee',
+    day:{a:'#6fa8e8',b:'#e6f3ff',far:'#b9d3f0',mid:'#8fb2de',turf:'#f4fbff',soil:'#6b86b5',sun:'#fff3c4'},
+    dusk:{a:'#6a5cc0',b:'#ffc4d6',far:'#b79ad6',mid:'#8474bd',turf:'#e6dcf7',soil:'#5a5c9a',sun:'#ff9fb0'},
+    night:{a:'#0f1c4d',b:'#3f6fa8',far:'#2c4f8a',mid:'#1f3769',turf:'#a9c8f2',soil:'#2b3d73',sun:'#f4f0ff'}},
+  {name:'desert',trees:['#5fae4a','#3f9a63','#a3c04a'],plat:'#c9583a',
+    day:{a:'#39b0c8',b:'#ffe9b0',far:'#f0c27a',mid:'#dd9a55',turf:'#f5c451',soil:'#b5643a',sun:'#fff3b0'},
+    dusk:{a:'#b8405f',b:'#ffb45c',far:'#c9654f',mid:'#97443f',turf:'#e08a3c',soil:'#7d3a35',sun:'#ffe08a'},
+    night:{a:'#1a1a4a',b:'#7a4a80',far:'#5a3a70',mid:'#402858',turf:'#c08a58',soil:'#4f2f4a',sun:'#f4f0ff'}},
+  {name:'candy',trees:['#ff7eb6','#8fe0ff','#fff08a'],plat:'#ff8fc4',
+    day:{a:'#b79cf2',b:'#ffe3f1',far:'#cbb5f5',mid:'#a58be6',turf:'#7fe3c0',soil:'#b0588f',sun:'#fff08a'},
+    dusk:{a:'#e0569a',b:'#ffd08a',far:'#d98ae0',mid:'#a85fc4',turf:'#5fcfc4',soil:'#8f3f86',sun:'#fff08a'},
+    night:{a:'#35105c',b:'#8a3fa0',far:'#6a2f8c',mid:'#4c2070',turf:'#e06ac0',soil:'#4a1f66',sun:'#f4f0ff'}},
+  {name:'jungle',trees:['#2f9e57','#6cc644','#c25fd6'],plat:'#d6a03c',
+    day:{a:'#5fb89a',b:'#e9f5b0',far:'#8cc98a',mid:'#4f9e6e',turf:'#8bd443',soil:'#4f5a3a',sun:'#fff3a0'},
+    dusk:{a:'#2f6f8a',b:'#f5d067',far:'#6fa070',mid:'#3f7560',turf:'#b8b03a',soil:'#47503f',sun:'#ff9a5c'},
+    night:{a:'#0c2a3a',b:'#2f7a6a',far:'#22594f',mid:'#17403f',turf:'#3fbf7a',soil:'#21383a',sun:'#f4f0ff'}},
+];
 let pal,pk=-1;
-function palette(){const p=S.x/L,a=clamp((p-.36)/.1,0,1),b=clamp((p-.6)/.1,0,1),k=Math.round(a*40)*100+Math.round(b*40);
-  if(k===pk)return;pk=k;pal={};for(const c in DAY)pal[c]=mix(mix(DAY[c],DUSK[c],Math.round(a*40)/40),NIGHT[c],Math.round(b*40)/40);pal.n=b}
+function palette(){const {day,dusk,night,name}=S.theme,p=S.x/L,a=clamp((p-.36)/.1,0,1),b=clamp((p-.6)/.1,0,1),k=name+Math.round(a*40)+'/'+Math.round(b*40);
+  if(k===pk)return;pk=k;pal={};for(const c in day)pal[c]=mix(mix(day[c],dusk[c],Math.round(a*40)/40),night[c],Math.round(b*40)/40);pal.n=b}
 function sky(){
   const q=g.createLinearGradient(0,0,0,gy);q.addColorStop(0,pal.a);q.addColorStop(1,pal.b);g.fillStyle=q;g.fillRect(0,0,w,gy+2);
   if(pal.n>0){g.fillStyle='#fff';for(let i=0;i<50;i++){g.globalAlpha=pal.n*(.4+.6*Math.abs(sin(S.t+i)));const s=u*(.05+hash(i)*.06);g.fillRect(hash(i+50)*w,hash(i+99)*gy*.75,s,s)}g.globalAlpha=1}
@@ -263,7 +347,7 @@ function sky(){
   const hills=(k,wd,c,lo,hi,sd)=>{const o=S.cam*k,i0=Math.floor(o/wd);for(let i=i0;i<i0+vw/wd+2;i++){const m=Math.floor((lo+hi*(.5+.5*sin(i*.55+sd))*(.6+.4*hash(i+sd)))*2)/2,x=(i*wd-o)*u;rect(x,gy-m*u,wd*u,m*u,c);rect(x,gy-m*u,wd*u,.16*u,mix(c,'#ffffff',.25))}};
   hills(.18,1.2,pal.far,1.6,4,2);hills(.4,.9,pal.mid,.6,2.3,9);
 }
-function tree(i){const x=i*6.5+hash(i)*3,n=Math.floor(hash(i+7)*3),c=['#ff9d3c','#ff6f91','#ffd04a'][n],k=pal.n>.3?mix(c,'#33246e',.5*pal.n):c;
+function tree(i){const x=i*6.5+hash(i)*3,n=Math.floor(hash(i+7)*3),c=S.theme.trees[n],k=pal.n>.3?mix(c,'#33246e',.5*pal.n):c;
   at(x,0,()=>{B(-3,0,6,22,'#7a4636');B(-15,20,30,13,k);B(-10,32,20,9,k);F(-10,24,4,4,lit(k));F(4,27,4,4,lit(k));F(-3,35,4,3,lit(k))})}
 function ground(){
   const i0=Math.floor(S.cam),rows=Math.ceil((h-gy)/u)+1;
@@ -285,7 +369,7 @@ function draw(){
   palette();sky();
   const i0=Math.floor(S.cam/6.5)-1;for(let i=i0;i<i0+vw/6.5+3;i++)if(i*6.5<L-3)tree(i);
   ground();
-  for(const p of S.plats){if(X(p.x+p.w)<0||X(p.x)>w)continue;for(let i=0;i<p.w;i++)at(p.x+i+.5,p.y-.5,()=>B(-8,0,16,8,'#f28c38'))}
+  for(const p of S.plats){if(X(p.x+p.w)<0||X(p.x)>w)continue;for(let i=0;i<p.w;i++)at(p.x+i+.5,p.y-.5,()=>B(-8,0,16,8,S.theme.plat))}
   if(S.mode==='title'){
     S.cam=-vw/2;
     const s=h>w?1.35:1.5,o=Math.min(vw*.33,5.5);
@@ -308,7 +392,7 @@ function draw(){
     rect(bx+bw*p-8,by-6,16,20,'#2a1238');rect(bx+bw*p-5,by-3,10,14,HERO.plume);
     const cx=bx+bw+2;rect(cx-3,by-13,30,27,'#2a1238');for(const i of[0,9,18])rect(cx+i,by-10,6,8,'#b9b4d0');rect(cx,by-4,24,15,'#b9b4d0');rect(cx+9,by+2,6,9,'#8a4b2c');
   }
-  if(S.mode==='end'&&S.done>2){const k=u*(.62+.05*sin(S.t*5)),x=w/2,y=Math.min(h-k-10,gy+k+u*.25);rect(x-k-4,y-k-4,k*2+8,k*2+8,'#2a1238');rect(x-k,y-k,k*2,k*2,'#ffc93c');g.fillStyle='#2a1238';g.beginPath();g.moveTo(x-k*.4,y-k*.55);g.lineTo(x+k*.6,y);g.lineTo(x-k*.4,y+k*.55);g.fill()}
+  if(S.mode==='end'&&canReplay()){const k=u*(.62+.05*sin(S.t*5)),x=w/2,y=Math.min(h-k-10,gy+k+u*.25);rect(x-k-4,y-k-4,k*2+8,k*2+8,'#2a1238');rect(x-k,y-k,k*2,k*2,'#ffc93c');g.fillStyle='#2a1238';g.beginPath();g.moveTo(x-k*.4,y-k*.55);g.lineTo(x+k*.6,y);g.lineTo(x-k*.4,y+k*.55);g.fill()}
 }
 
 // ---------- input: one action, many buttons ----------
@@ -329,6 +413,6 @@ ui();
 let last=0;
 function frame(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;S.now=t/1000;pads();tick(dt);if(S.mode!=='title')music();draw();requestAnimationFrame(frame)}
 reset('title');requestAnimationFrame(frame);
-window.knight={get state(){return S},press,tick,draw}; // for poking at in the console
+window.knight={get state(){return S},session:ALL,press,tick,draw}; // for poking at in the console
 }
 </script></body></html>
